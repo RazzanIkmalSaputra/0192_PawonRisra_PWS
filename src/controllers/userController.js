@@ -44,13 +44,21 @@ const createAdminUser = async (req, res) => {
       });
     }
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        message: 'Format email tidak valid.',
+      });
+    }
+
     if (String(password).length < 6) {
       return res.status(400).json({
         message: 'Kata sandi minimal 6 karakter.',
       });
     }
 
-    const existingUser = await User.findOne({ where: { email: email.trim().toLowerCase() } });
+    const existingUser = await User.findOne({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(400).json({
         message: 'Email sudah terdaftar.',
@@ -61,7 +69,7 @@ const createAdminUser = async (req, res) => {
 
     const newUser = await User.create({
       name: name.trim(),
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password: hashedPassword,
       role: 'Admin',
       status: 'Aktif',
