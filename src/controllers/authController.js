@@ -2,6 +2,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // Fungsi pembantu membuat Access Token (1 jam) & Refresh Token (7 hari)
 const generateTokens = (user) => {
   const payload = {
@@ -26,19 +28,26 @@ const register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !name.trim() || !email || !email.trim() || !password) {
       return res.status(400).json({
         message: 'Nama, email, dan kata sandi wajib diisi.',
       });
     }
 
-    if (password.length < 6) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        message: 'Format email tidak valid.',
+      });
+    }
+
+    if (String(password).length < 6) {
       return res.status(400).json({
         message: 'Kata sandi minimal 6 karakter.',
       });
     }
 
-    const existingUser = await User.findOne({ where: { email } });
+    const existingUser = await User.findOne({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(400).json({
         message: 'Email sudah terdaftar. Silakan gunakan email lain.',
@@ -48,8 +57,8 @@ const register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const newUser = await User.create({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       password: hashedPassword,
       role: 'Customer',
       status: 'Aktif',
@@ -78,13 +87,14 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!email || !email.trim() || !password) {
       return res.status(400).json({
         message: 'Email dan kata sandi wajib diisi.',
       });
     }
 
-    const user = await User.findOne({ where: { email } });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ where: { email: normalizedEmail } });
     if (!user) {
       return res.status(401).json({
         message: 'Email atau kata sandi salah.',
