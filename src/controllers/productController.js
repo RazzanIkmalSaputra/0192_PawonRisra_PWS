@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Op } = require('sequelize');
-const { Product, Category, ProductAttribute, OrderItem } = require('../models');
+const { Product, Category, ProductAttribute, OrderItem, StockMovement } = require('../models');
 
 // Helper untuk parsing JSON attributes saat dikirim lewat form-data
 const parseAttributes = (rawAttributes) => {
@@ -19,7 +19,10 @@ const parseAttributes = (rawAttributes) => {
 const removeImageFile = (imageUrl) => {
   if (!imageUrl) return;
   const filename = path.basename(imageUrl);
-  const filePath = path.join(__dirname, '../../uploads', filename);
+  const uploadBaseDir = process.env.VERCEL
+    ? '/tmp/uploads'
+    : path.join(__dirname, '../../uploads');
+  const filePath = path.join(uploadBaseDir, filename);
   if (fs.existsSync(filePath)) {
     fs.unlinkSync(filePath);
   }
@@ -68,21 +71,62 @@ const createProduct = async (req, res) => {
   try {
     const { category_id, name, description, price, stock, min_stock, attributes } = req.body;
 
-    if (!category_id || !name || price === undefined || stock === undefined) {
+    if (
+      category_id === undefined ||
+      category_id === null ||
+      String(category_id).trim() === '' ||
+      typeof name !== 'string' ||
+      name.trim() === '' ||
+      price === undefined ||
+      price === null ||
+      String(price).trim() === '' ||
+      stock === undefined ||
+      stock === null ||
+      String(stock).trim() === ''
+    ) {
       if (req.file) removeImageFile(req.file.filename);
       return res.status(400).json({
         message: 'Kategori, nama produk, harga, dan stok wajib diisi.',
       });
     }
 
-    if (Number(price) <= 0 || Number(stock) < 0) {
+    const parsedCategoryId = Number(category_id);
+    const parsedPrice = Number(price);
+    const parsedStock = Number(stock);
+
+    if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
       if (req.file) removeImageFile(req.file.filename);
       return res.status(400).json({
-        message: 'Harga harus lebih dari 0 dan stok minimal 0.',
+        message: 'ID kategori tidak valid.',
       });
     }
 
-    const category = await Category.findByPk(category_id);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      if (req.file) removeImageFile(req.file.filename);
+      return res.status(400).json({
+        message: 'Harga harus berupa angka dan lebih dari 0.',
+      });
+    }
+
+    if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+      if (req.file) removeImageFile(req.file.filename);
+      return res.status(400).json({
+        message: 'Stok harus berupa bilangan bulat minimal 0.',
+      });
+    }
+
+    let parsedMinStock = 5;
+    if (min_stock !== undefined && min_stock !== null && String(min_stock).trim() !== '') {
+      parsedMinStock = Number(min_stock);
+      if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({
+          message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.',
+        });
+      }
+    }
+
+    const category = await Category.findByPk(parsedCategoryId);
     if (!category) {
       if (req.file) removeImageFile(req.file.filename);
       return res.status(404).json({
@@ -93,12 +137,12 @@ const createProduct = async (req, res) => {
     const image_url = req.file ? `/uploads/${req.file.filename}` : null;
 
     const newProduct = await Product.create({
-      category_id: Number(category_id),
+      category_id: parsedCategoryId,
       name: name.trim(),
       description: description || null,
-      price: Number(price),
-      stock: Number(stock),
-      min_stock: min_stock !== undefined ? Number(min_stock) : 5,
+      price: parsedPrice,
+      stock: parsedStock,
+      min_stock: parsedMinStock,
       image_url,
     });
 
@@ -151,18 +195,60 @@ const updateProduct = async (req, res) => {
       });
     }
 
-    if (price !== undefined && Number(price) <= 0) {
+    if (name !== undefined && (typeof name !== 'string' || name.trim() === '')) {
       if (req.file) removeImageFile(req.file.filename);
-      return res.status(400).json({ message: 'Harga harus lebih dari 0.' });
+      return res.status(400).json({ message: 'Nama produk tidak boleh kosong.' });
     }
 
-    if (stock !== undefined && Number(stock) < 0) {
-      if (req.file) removeImageFile(req.file.filename);
-      return res.status(400).json({ message: 'Stok tidak boleh kurang dari 0.' });
+    let parsedPrice = product.price;
+    if (price !== undefined) {
+      if (price === null || String(price).trim() === '') {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Harga harus berupa angka dan lebih dari 0.' });
+      }
+      parsedPrice = Number(price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Harga harus berupa angka dan lebih dari 0.' });
+      }
     }
 
+    let parsedStock = product.stock;
+    if (stock !== undefined) {
+      if (stock === null || String(stock).trim() === '') {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Stok harus berupa bilangan bulat minimal 0.' });
+      }
+      parsedStock = Number(stock);
+      if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Stok harus berupa bilangan bulat minimal 0.' });
+      }
+    }
+
+    let parsedMinStock = product.min_stock;
+    if (min_stock !== undefined) {
+      if (min_stock === null || String(min_stock).trim() === '') {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
+      }
+      parsedMinStock = Number(min_stock);
+      if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
+      }
+    }
+
+    let parsedCategoryId = product.category_id;
     if (category_id !== undefined) {
-      const category = await Category.findByPk(category_id);
+      parsedCategoryId = Number(category_id);
+      if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
+        if (req.file) removeImageFile(req.file.filename);
+        return res.status(400).json({
+          message: 'ID kategori tidak valid.',
+        });
+      }
+      const category = await Category.findByPk(parsedCategoryId);
       if (!category) {
         if (req.file) removeImageFile(req.file.filename);
         return res.status(404).json({
@@ -178,12 +264,12 @@ const updateProduct = async (req, res) => {
     }
 
     await product.update({
-      category_id: category_id !== undefined ? Number(category_id) : product.category_id,
+      category_id: parsedCategoryId,
       name: name !== undefined ? name.trim() : product.name,
       description: description !== undefined ? description : product.description,
-      price: price !== undefined ? Number(price) : product.price,
-      stock: stock !== undefined ? Number(stock) : product.stock,
-      min_stock: min_stock !== undefined ? Number(min_stock) : product.min_stock,
+      price: parsedPrice,
+      stock: parsedStock,
+      min_stock: parsedMinStock,
       image_url,
     });
 
@@ -223,7 +309,7 @@ const updateProduct = async (req, res) => {
   }
 };
 
-// 4. DELETE /api/products/:id — Khusus Admin (ditolak jika sudah masuk order_items)
+// 4. DELETE /api/products/:id — Khusus Admin (ditolak jika sudah masuk order_items / stock_movements)
 const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
@@ -239,6 +325,13 @@ const deleteProduct = async (req, res) => {
     if (usedInOrder) {
       return res.status(400).json({
         message: 'Produk tidak dapat dihapus karena sudah tercatat dalam riwayat transaksi pesanan.',
+      });
+    }
+
+    const hasStockMovement = await StockMovement.findOne({ where: { product_id: product.id } });
+    if (hasStockMovement) {
+      return res.status(400).json({
+        message: 'Produk tidak dapat dihapus karena sudah memiliki riwayat mutasi stok.',
       });
     }
 
