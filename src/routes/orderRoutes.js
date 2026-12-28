@@ -9,14 +9,14 @@ const {
   updateOrderStatus,
   deleteOrder,
 } = require('../controllers/orderController');
-const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
+const { verifyToken, isAdmin, isCustomer } = require('../middleware/authMiddleware');
 const upload = require('../middleware/uploadMiddleware');
 
 // Customer
-router.get('/my', verifyToken, getMyOrders);
-router.post('/', verifyToken, createOrder);
-router.post('/:id/payment-proof', verifyToken, upload.single('payment_proof'), uploadPaymentProof);
-router.put('/:id/cancel', verifyToken, cancelOrder);
+router.get('/my', verifyToken, isCustomer, getMyOrders);
+router.post('/', verifyToken, isCustomer, createOrder);
+router.post('/:id/payment-proof', verifyToken, isCustomer, upload.single('payment_proof'), uploadPaymentProof);
+router.put('/:id/cancel', verifyToken, isCustomer, cancelOrder);
 
 // Admin
 router.get('/', verifyToken, isAdmin, getAllOrders);
