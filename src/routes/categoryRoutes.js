@@ -8,8 +8,8 @@ const {
 } = require('../controllers/categoryController');
 const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
 
-// Bisa diakses semua pengguna (termasuk Customer)
-router.get('/', getAllCategories);
+// Wajib login (Customer & Admin)
+router.get('/', verifyToken, getAllCategories);
 
 // Hanya bisa diakses oleh Admin yang membawa token JWT valid
 router.post('/', verifyToken, isAdmin, createCategory);
