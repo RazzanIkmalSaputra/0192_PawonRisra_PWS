@@ -1,6 +1,6 @@
 Progress Mingguan (Weekly Progress)
 
-Berikut adalah linimasa pengembangan proyek Pawon Risra (0192_API_PawonRisra) yang disusun berdasarkan riwayat git commit.
+Berikut adalah linimasa pengembangan proyek Pawon Risra (0192_PawonRisra_PWS) yang disusun berdasarkan riwayat git commit.
 
 📅 Minggu 1 (9 Desember 2026): Fondasi Proyek & Basis Data
 Inisialisasi & Setup Lingkungan (4ad9680, 253988d): Inisialisasi struktur proyek backend dan dependensi Node.js/Express, serta konfigurasi koneksi database PostgreSQL (pawon_risra).
