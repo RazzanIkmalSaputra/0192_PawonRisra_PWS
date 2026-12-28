@@ -1,9 +1,18 @@
-    const { Category, Product } = require('../models');
+const { Op } = require('sequelize');
+const { Category, Product } = require('../models');
 
-// 1. GET /api/categories (REQ-CAT-01)
+// 1. GET /api/categories (REQ-CAT-01 & REQ-CAT-02)
 const getAllCategories = async (req, res) => {
   try {
+    const { search } = req.query;
+    const whereClause = {};
+
+    if (search && search.trim() !== '') {
+      whereClause.name = { [Op.iLike]: `%${search.trim()}%` };
+    }
+
     const categories = await Category.findAll({
+      where: whereClause,
       order: [['id', 'ASC']],
     });
 
@@ -19,7 +28,7 @@ const getAllCategories = async (req, res) => {
   }
 };
 
-// 2. POST /api/categories (REQ-CAT-02 - Khusus Admin)
+// 2. POST /api/categories (REQ-CAT-03 - Khusus Admin)
 const createCategory = async (req, res) => {
   try {
     const { name, description, extra_attributes } = req.body;
@@ -48,7 +57,7 @@ const createCategory = async (req, res) => {
   }
 };
 
-// 3. PUT /api/categories/:id (REQ-CAT-03 - Khusus Admin)
+// 3. PUT /api/categories/:id (REQ-CAT-04 - Khusus Admin)
 const updateCategory = async (req, res) => {
   try {
     const { id } = req.params;
@@ -86,7 +95,7 @@ const updateCategory = async (req, res) => {
   }
 };
 
-// 4. DELETE /api/categories/:id (REQ-CAT-04 - Khusus Admin)
+// 4. DELETE /api/categories/:id (REQ-CAT-05 - Khusus Admin)
 const deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
