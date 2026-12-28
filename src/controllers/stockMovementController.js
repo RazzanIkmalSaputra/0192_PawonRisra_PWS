@@ -51,10 +51,26 @@ const createStockMovement = async (req, res) => {
   try {
     const { product_id, type, quantity, notes, extra_attributes } = req.body;
 
-    if (!product_id || !type || quantity === undefined) {
+    if (
+      product_id === undefined ||
+      product_id === null ||
+      String(product_id).trim() === '' ||
+      !type ||
+      quantity === undefined ||
+      quantity === null ||
+      String(quantity).trim() === ''
+    ) {
       await t.rollback();
       return res.status(400).json({
         message: 'Produk, jenis mutasi, dan jumlah wajib diisi.',
+      });
+    }
+
+    const parsedProductId = Number(product_id);
+    if (!Number.isInteger(parsedProductId) || parsedProductId <= 0) {
+      await t.rollback();
+      return res.status(400).json({
+        message: 'ID produk tidak valid.',
       });
     }
 
@@ -66,14 +82,14 @@ const createStockMovement = async (req, res) => {
     }
 
     const qty = Number(quantity);
-    if (!qty || qty <= 0) {
+    if (!Number.isInteger(qty) || qty <= 0) {
       await t.rollback();
       return res.status(400).json({
-        message: 'Jumlah mutasi harus lebih dari 0.',
+        message: 'Jumlah mutasi harus berupa bilangan bulat lebih dari 0.',
       });
     }
 
-    const product = await Product.findByPk(product_id, { transaction: t });
+    const product = await Product.findByPk(parsedProductId, { transaction: t });
     if (!product) {
       await t.rollback();
       return res.status(404).json({ message: 'Produk tidak ditemukan.' });
@@ -140,13 +156,18 @@ const updateStockMovement = async (req, res) => {
     }
 
     if (min_stock !== undefined) {
-      if (Number(min_stock) < 0) {
+      if (min_stock === null || String(min_stock).trim() === '') {
         await t.rollback();
-        return res.status(400).json({ message: 'Batas minimum stok tidak boleh negatif.' });
+        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
+      }
+      const parsedMinStock = Number(min_stock);
+      if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
       }
       const product = await Product.findByPk(movement.product_id, { transaction: t });
       if (product) {
-        await product.update({ min_stock: Number(min_stock) }, { transaction: t });
+        await product.update({ min_stock: parsedMinStock }, { transaction: t });
       }
     }
 
