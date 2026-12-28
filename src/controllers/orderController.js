@@ -14,7 +14,10 @@ const {
 const removeFile = (fileUrl) => {
   if (!fileUrl) return;
   const filename = path.basename(fileUrl);
-  const filePath = path.join(__dirname, '../../uploads', filename);
+  const uploadBaseDir = process.env.VERCEL
+    ? '/tmp/uploads'
+    : path.join(__dirname, '../../uploads');
+  const filePath = path.join(uploadBaseDir, filename);
   if (fs.existsSync(filePath)) {
     fs.unlinkSync(filePath);
   }
@@ -102,7 +105,7 @@ const createOrder = async (req, res) => {
   try {
     const { shipping_address, extra_attributes, items } = req.body;
 
-    if (!shipping_address || !shipping_address.trim()) {
+    if (typeof shipping_address !== 'string' || !shipping_address.trim()) {
       await t.rollback();
       return res.status(400).json({ message: 'Alamat pengiriman wajib diisi.' });
     }
@@ -112,20 +115,41 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ message: 'Daftar item pesanan tidak boleh kosong.' });
     }
 
+    // Gabungkan item dengan product_id duplikat dan validasi bilangan bulat
+    const aggregatedItems = new Map();
+    for (const item of items) {
+      const productId = Number(item.product_id);
+      const qty = Number(item.quantity);
+
+      if (!Number.isInteger(productId) || productId <= 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'ID produk tidak valid.' });
+      }
+
+      if (
+        item.quantity === undefined ||
+        item.quantity === null ||
+        String(item.quantity).trim() === '' ||
+        !Number.isInteger(qty) ||
+        qty < 1
+      ) {
+        await t.rollback();
+        return res.status(400).json({
+          message: `Jumlah untuk produk dengan ID ${productId} harus berupa bilangan bulat minimal 1.`,
+        });
+      }
+
+      aggregatedItems.set(productId, (aggregatedItems.get(productId) || 0) + qty);
+    }
+
     let totalAmount = 0;
     const orderItemsData = [];
 
-    for (const item of items) {
-      const product = await Product.findByPk(item.product_id, { transaction: t });
+    for (const [productId, qty] of aggregatedItems.entries()) {
+      const product = await Product.findByPk(productId, { transaction: t });
       if (!product) {
         await t.rollback();
-        return res.status(404).json({ message: `Produk dengan ID ${item.product_id} tidak ditemukan.` });
-      }
-
-      const qty = Number(item.quantity);
-      if (!qty || qty < 1) {
-        await t.rollback();
-        return res.status(400).json({ message: `Jumlah untuk produk ${product.name} minimal 1.` });
+        return res.status(404).json({ message: `Produk dengan ID ${productId} tidak ditemukan.` });
       }
 
       if (qty > product.stock) {
@@ -199,6 +223,13 @@ const uploadPaymentProof = async (req, res) => {
     if (!order) {
       if (req.file) removeFile(req.file.filename);
       return res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+    }
+
+    if (order.status !== 'Menunggu Konfirmasi') {
+      if (req.file) removeFile(req.file.filename);
+      return res.status(400).json({
+        message: 'Bukti pembayaran hanya dapat diunggah saat pesanan berstatus Menunggu Konfirmasi.',
+      });
     }
 
     if (!req.file) {
