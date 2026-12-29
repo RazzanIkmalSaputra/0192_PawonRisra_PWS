@@ -16,6 +16,7 @@ const generateTokens = (user) => {
     expiresIn: '1h',
   });
 
+  //refresh token valid selama 7 hari
   const refresh_token = jwt.sign(payload, process.env.JWT_REFRESH_SECRET, {
     expiresIn: '7d',
   });
