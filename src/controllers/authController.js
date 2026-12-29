@@ -4,7 +4,7 @@ const { User } = require('../models');
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Fungsi pembantu membuat Access Token (1 jam) & Refresh Token (7 hari)
+//Refresh Token (7 hari)
 const generateTokens = (user) => {
   const payload = {
     id: user.id,
